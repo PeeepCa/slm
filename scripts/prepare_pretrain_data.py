@@ -1,22 +1,66 @@
-"""Stream FineWeb-Edu + Cosmopedia, tokenize, and write uint16 token files (data/pretrain/{val,train}.bin) for pretraining."""
+"""Stream a curated, reasoning-weighted pretraining mix, dedupe, tokenize, and write uint16 token files.
+
+Outputs data/pretrain/{val,train}.bin plus samples.jsonl (first docs per source, for inspection) and stats.json.
+"""
 import argparse
+import hashlib
+import json
 import os
+import random
+from collections import Counter
 
 import numpy as np
-from datasets import interleave_datasets, load_dataset
+from datasets import load_dataset
 from transformers import AutoTokenizer
 
-COSMOPEDIA_SUBSETS = ["web_samples_v2", "web_samples_v1", "stanford", "stories", "wikihow", "openstax", "khanacademy", "auto_math_text"]
+# Mix aims at the "cognitive core": procedures, math and worked reasoning over encyclopedic facts.
+SOURCES = {
+    "fineweb_edu_4plus": 0.35,
+    "cosmopedia": 0.30,
+    "finemath_4plus": 0.20,
+    "tinygsm": 0.15,
+}
+COSMOPEDIA = {"auto_math_text": 0.25, "stories": 0.25, "openstax": 0.15, "wikihow": 0.15, "web_samples_v2": 0.15, "khanacademy": 0.05}
 
 
-def text_stream(seed):
-    fineweb = load_dataset("HuggingFaceFW/fineweb-edu", name="sample-10BT", split="train", streaming=True)
-    cosmo = [load_dataset("HuggingFaceTB/cosmopedia", name=s, split="train", streaming=True) for s in COSMOPEDIA_SUBSETS]
-    cosmo = interleave_datasets([c.select_columns(["text"]) for c in cosmo], seed=seed, stopping_strategy="all_exhausted")
-    # Roughly the FineWeb-Edu / synthetic ratio SmolLM used.
-    return interleave_datasets(
-        [fineweb.select_columns(["text"]), cosmo], probabilities=[0.7, 0.3], seed=seed, stopping_strategy="all_exhausted"
-    )
+def stream(name, cfg=None):
+    while True:  # restart a source if it runs out so the mix weights hold
+        yield from load_dataset(name, name=cfg, split="train", streaming=True)
+
+
+def fineweb_edu(min_score):
+    for r in stream("HuggingFaceFW/fineweb-edu", "sample-10BT"):
+        if r["int_score"] >= min_score:
+            yield r["text"]
+
+
+def cosmopedia(rng):
+    its = {k: stream("HuggingFaceTB/cosmopedia", k) for k in COSMOPEDIA}
+    keys, weights = list(COSMOPEDIA), list(COSMOPEDIA.values())
+    while True:
+        yield next(its[rng.choices(keys, weights)[0]])["text"]
+
+
+def finemath():
+    for r in stream("HuggingFaceTB/finemath", "finemath-4plus"):
+        yield r["text"]
+
+
+def tinygsm():
+    for r in stream("TinyGSM/TinyGSM"):
+        yield f"Question: {r['question'].strip()}\n\nSolution in Python:\n{r['code'].strip()}"
+
+
+def mixed(rng, min_score):
+    """Weights are token shares: always draw from the source furthest below its target (docs differ ~10x in length)."""
+    its = {"fineweb_edu_4plus": fineweb_edu(min_score), "cosmopedia": cosmopedia(rng), "finemath_4plus": finemath(), "tinygsm": tinygsm()}
+    chars = Counter({k: 1 for k in SOURCES})
+    while True:
+        total = sum(chars.values())
+        src = min(SOURCES, key=lambda k: chars[k] / total - SOURCES[k])
+        text = next(its[src])
+        chars[src] += len(text)
+        yield src, text
 
 
 def main():
@@ -25,7 +69,9 @@ def main():
     ap.add_argument("--out", default="data/pretrain")
     ap.add_argument("--tokens", type=float, default=2e9)
     ap.add_argument("--val-tokens", type=float, default=5e6)
+    ap.add_argument("--min-edu-score", type=int, default=4)
     ap.add_argument("--batch", type=int, default=1000)
+    ap.add_argument("--samples-per-source", type=int, default=50)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -33,18 +79,39 @@ def main():
     tok = AutoTokenizer.from_pretrained(args.tokenizer)
     assert len(tok) < 2**16
     eos = tok.eos_token_id
+    rng = random.Random(args.seed)
 
+    seen, dupes = set(), 0
+    src_tokens, src_docs = Counter(), Counter()
+    samples = open(f"{args.out}/samples.jsonl", "w")
     files = [(open(f"{args.out}/val.bin", "wb"), args.val_tokens), (open(f"{args.out}/train.bin", "wb"), args.tokens)]
-    idx, written, texts = 0, 0, []
-    for row in text_stream(args.seed):
-        texts.append(row["text"])
-        if len(texts) < args.batch:
+    idx, written, batch = 0, 0, []
+
+    def write_stats():
+        json.dump({"tokens": dict(src_tokens), "docs": dict(src_docs), "exact_dupes_dropped": dupes,
+                   "token_share": {k: round(v / max(1, sum(src_tokens.values())), 4) for k, v in src_tokens.items()}},
+                  open(f"{args.out}/stats.json", "w"), indent=2)
+
+    for src, text in mixed(rng, args.min_edu_score):
+        h = hashlib.blake2b(" ".join(text.split()).lower().encode(), digest_size=8).digest()
+        if h in seen:
+            dupes += 1
             continue
-        ids = tok(texts, add_special_tokens=False)["input_ids"]
-        texts = []
+        seen.add(h)
+        if src_docs[src] < args.samples_per_source:
+            samples.write(json.dumps({"source": src, "text": text}) + "\n")
+        batch.append((src, text))
+        if len(batch) < args.batch:
+            continue
+        ids = tok([t for _, t in batch], add_special_tokens=False)["input_ids"]
+        for (s, _), doc in zip(batch, ids):
+            src_tokens[s] += len(doc) + 1
+            src_docs[s] += 1
+        batch = []
         arr = np.fromiter((t for doc in ids for t in (*doc, eos)), dtype=np.uint16)
         f, target = files[idx]
         f.write(arr.tobytes())
+        f.flush()
         written += len(arr)
         if written >= target:
             f.close()
@@ -54,6 +121,9 @@ def main():
                 break
         elif written // 20_000_000 != (written - len(arr)) // 20_000_000:
             print(f"{f.name}: {written / 1e6:.0f}M tokens", flush=True)
+            write_stats()
+    samples.close()
+    write_stats()
 
 
 if __name__ == "__main__":

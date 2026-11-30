@@ -95,6 +95,8 @@ def main():
         dataloader_num_workers=0,
         seed=args.seed,
     )
+    while os.path.getsize(f"{args.data}/train.bin") == 0:  # val.bin is complete once train.bin starts
+        time.sleep(10)
     trainer = Trainer(
         model=model,
         args=targs,

@@ -45,8 +45,8 @@ def tinystories(n, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="runs/pretrain-33m/final")
-    ap.add_argument("--out", default="runs/sft-33m")
+    ap.add_argument("--model", default="runs/misha-33m-base/final")
+    ap.add_argument("--out", default="runs/misha-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
     ap.add_argument("--openhermes", type=int, default=300_000)
     ap.add_argument("--tinystories", type=int, default=50_000)

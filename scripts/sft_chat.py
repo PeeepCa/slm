@@ -45,8 +45,8 @@ def tinystories(n, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="runs/misha-33m-base/final")
-    ap.add_argument("--out", default="runs/misha-33m")
+    ap.add_argument("--model", default="runs/mishka-33m-base/final")
+    ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
     ap.add_argument("--openhermes", type=int, default=300_000)
     ap.add_argument("--tinystories", type=int, default=50_000)
@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--grad-accum", type=int, default=4)
     ap.add_argument("--max-length", type=int, default=2048)
+    ap.add_argument("--max-steps", type=int, default=-1, help="override epochs, e.g. for a smoke test")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -76,6 +77,7 @@ def main():
     cfg = SFTConfig(
         output_dir=args.out,
         num_train_epochs=args.epochs,
+        max_steps=args.max_steps,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
         warmup_ratio=0.02,

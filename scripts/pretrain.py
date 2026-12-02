@@ -62,7 +62,7 @@ def main():
         # ~33M params with SmolLM2's 49k vocab (tied embeddings are ~19M of it).
         config.update(dict(hidden_size=384, intermediate_size=1024, num_hidden_layers=8,
                            num_attention_heads=6, num_key_value_heads=2, tie_word_embeddings=True))
-    args.out = args.out or f"runs/misha-{args.size}-base"
+    args.out = args.out or f"runs/mishka-{args.size}-base"
     config.max_position_embeddings = max(config.max_position_embeddings, args.seq_len)
     # fp32 master weights; bf16 autocast via TrainingArguments.
     model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")

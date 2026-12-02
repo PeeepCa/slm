@@ -1,7 +1,7 @@
 # slm
 Small language models
 
-**Misha** (misha-33m, then misha-135m): tiny models pretrained from scratch on a Jetson AGX Orin 64 GB (JetPack 7, CUDA 13), aimed at running on a Raspberry Pi Zero 2 W.
+**Mishka** (mishka-33m, then mishka-135m): tiny models pretrained from scratch on a Jetson AGX Orin 64 GB (JetPack 7, CUDA 13), aimed at running on a Raspberry Pi Zero 2 W.
 
 ## Pipeline
 

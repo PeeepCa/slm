@@ -3,3 +3,4 @@ data/
 runs/
 logs/
 setup.log
+gguf/

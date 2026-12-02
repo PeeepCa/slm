@@ -1,3 +1,11 @@
+---
+library_name: transformers
+pipeline_tag: text-generation
+language: en
+tags: [llama, small-language-model, jetson]
+datasets: [HuggingFaceFW/fineweb-edu, HuggingFaceTB/cosmopedia, HuggingFaceTB/finemath, TinyGSM/TinyGSM]
+---
+
 # mishka-33m-base
 
 31.5M-parameter Llama-style base model (8 layers, hidden 384, GQA 6/2 heads, SmolLM2 tokenizer, 2048 context), pretrained from scratch on a Jetson AGX Orin 64 GB.

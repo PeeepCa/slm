@@ -63,9 +63,9 @@ def main():
     tok.chat_template = CHATML
     tok.add_special_tokens({"additional_special_tokens": ["<|im_start|>", "<|im_end|>"]})
     tok.pad_token = tok.pad_token or tok.eos_token
+    tok.eos_token = "<|im_end|>"  # chat turns end here, so generation stops after the reply
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, attn_implementation="sdpa")
     model.resize_token_embeddings(len(tok))
-    model.generation_config.eos_token_id = tok.convert_tokens_to_ids("<|im_end|>")
 
     data = concatenate_datasets([
         ultrachat(args.ultrachat, args.seed),
@@ -80,7 +80,7 @@ def main():
         max_steps=args.max_steps,
         learning_rate=args.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.02,
+        warmup_steps=0.02,  # <1 means a fraction of total steps
         per_device_train_batch_size=args.batch_size,
         per_device_eval_batch_size=args.batch_size,
         gradient_accumulation_steps=args.grad_accum,

@@ -100,6 +100,8 @@ def main():
     resume = any(p.name.startswith("checkpoint-") for p in __import__("pathlib").Path(args.out).glob("*"))
     trainer.train(resume_from_checkpoint=resume or None)
     trainer.save_model(f"{args.out}/final")
+    # Ship a plain ChatML template: llama.cpp and others don't know the {% generation %} tag.
+    tok.chat_template = CHATML.replace("{% generation %}", "").replace("{% endgeneration %}", "")
     tok.save_pretrained(f"{args.out}/final")
 
 

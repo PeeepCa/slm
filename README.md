@@ -24,6 +24,7 @@ Each repo has the HF weights plus F16 and Q8_0 GGUF files. Weights are not kept 
 ./scripts/launch.sh pretrain33m scripts/pretrain.py                 # 33M from scratch (can start while prepdata runs)
 ./scripts/launch.sh pretrain135m scripts/pretrain.py --size 135m    # next: SmolLM2-135M shape
 ./scripts/launch.sh sft33m scripts/sft_chat.py                      # chat SFT: UltraChat + OpenHermes-2.5 + TinyStories
+scripts/followup_135m.sh                                           # publish 135M base/chat, round 2 grounded SFT, DPO; publishes each
 ```
 
 `scripts/train_lora.py` / `prepare_data.py` are a separate LoRA SFT of Qwen2.5-Coder for Python.

@@ -1,4 +1,8 @@
-"""Stage 2: full SFT of the pretrained model on UltraChat + OpenHermes-2.5 + TinyStories (ChatML, assistant-only loss)."""
+"""Full SFT in ChatML with assistant-only loss.
+
+--mix chat:     round 1 on the base model: UltraChat + OpenHermes-2.5 + TinyStories.
+--mix grounded: round 2 on the chat model: answer-from-context (SQuAD v2, RAG-12k, Dolly) + short Python, with ~20% chat replay.
+"""
 import argparse
 
 import torch
@@ -43,8 +47,57 @@ def tinystories(n, seed):
     )
 
 
+def context_prompt(context, question):
+    return f"Context:\n{context.strip()}\n\nQuestion: {question.strip()}"
+
+
+def squad(n, seed):
+    ds = load_dataset("rajpurkar/squad_v2", split="train").shuffle(seed=seed).select(range(n))
+    return ds.map(
+        lambda r: {"messages": [
+            {"role": "user", "content": context_prompt(r["context"], r["question"])},
+            # Unanswerable questions teach it to stay grounded instead of guessing.
+            {"role": "assistant", "content": r["answers"]["text"][0] if r["answers"]["text"] else "The context does not say."},
+        ]},
+        remove_columns=ds.column_names,
+    )
+
+
+def rag12k(seed):
+    ds = load_dataset("neural-bridge/rag-dataset-12000", split="train").shuffle(seed=seed)
+    ds = ds.filter(lambda r: r["context"] and r["question"] and r["answer"])
+    return ds.map(
+        lambda r: {"messages": [{"role": "user", "content": context_prompt(r["context"], r["question"])},
+                                {"role": "assistant", "content": r["answer"].strip()}]},
+        remove_columns=ds.column_names,
+    )
+
+
+def dolly(seed):
+    ds = load_dataset("databricks/databricks-dolly-15k", split="train").shuffle(seed=seed)
+    return ds.map(
+        lambda r: {"messages": [
+            {"role": "user", "content": context_prompt(r["context"], r["instruction"]) if r["context"].strip() else r["instruction"].strip()},
+            {"role": "assistant", "content": r["response"].strip()},
+        ]},
+        remove_columns=ds.column_names,
+    )
+
+
+def python_instructions(seed):
+    ds = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train").shuffle(seed=seed)
+    return ds.map(
+        lambda r: {"messages": [
+            {"role": "user", "content": r["instruction"].strip() + (f"\n\nInput: {r['input'].strip()}" if r["input"].strip() else "")},
+            {"role": "assistant", "content": r["output"].strip()},
+        ]},
+        remove_columns=ds.column_names,
+    )
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--mix", choices=["chat", "grounded"], default="chat")
     ap.add_argument("--model", default="runs/mishka-33m-base/final")
     ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
@@ -67,11 +120,13 @@ def main():
     model = AutoModelForCausalLM.from_pretrained(args.model, dtype=torch.bfloat16, attn_implementation="sdpa")
     model.resize_token_embeddings(len(tok))
 
-    data = concatenate_datasets([
-        ultrachat(args.ultrachat, args.seed),
-        openhermes(args.openhermes, args.seed),
-        tinystories(args.tinystories, args.seed),
-    ]).shuffle(seed=args.seed)
+    if args.mix == "chat":
+        parts = [ultrachat(args.ultrachat, args.seed), openhermes(args.openhermes, args.seed), tinystories(args.tinystories, args.seed)]
+    else:
+        # Different seed than round 1 so the replay is mostly unseen conversations.
+        parts = [squad(30_000, args.seed), rag12k(args.seed), dolly(args.seed), python_instructions(args.seed),
+                 ultrachat(10_000, args.seed + 1), openhermes(10_000, args.seed + 1)]
+    data = concatenate_datasets(parts).shuffle(seed=args.seed)
     data = data.train_test_split(test_size=1000, seed=args.seed)
 
     cfg = SFTConfig(

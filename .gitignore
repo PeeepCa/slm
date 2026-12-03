@@ -5,3 +5,4 @@ logs/
 setup.log
 gguf/
 models/
+rag/*.db

@@ -36,3 +36,13 @@ tail -f logs/pretrain33m_latest.log
 .venv/bin/tensorboard --logdir runs --bind_all     # http://<orin>:6006
 kill $(cat logs/pretrain33m.pid)                   # stop; relaunching resumes from the last checkpoint
 ```
+
+## Offline Wikipedia RAG (for the Pi)
+
+```bash
+.venv/bin/python rag/build_index.py                        # Simple English Wikipedia -> rag/wiki_simple.db (0.5 GB, ~370k chunks, SQLite FTS5)
+llama-server -m mishka-135m-grounded-q8_0.gguf -c 2048 -t 4 --port 8080
+python3 rag/ask.py "What is the capital of France?" --show-context   # stdlib only; --no-rag to compare
+```
+
+Full English Wikipedia: `--wiki 20231101.en` (much larger; plan for a 64 GB card).

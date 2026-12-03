@@ -4,5 +4,4 @@ runs/
 logs/
 setup.log
 gguf/
-# Over GitHub's 100 MB limit; these weights live on Hugging Face.
-models/mishka-135m*/model.safetensors
+models/

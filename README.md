@@ -3,6 +3,19 @@ Small language models
 
 **Mishka** (mishka-33m, then mishka-135m): tiny models pretrained from scratch on a Jetson AGX Orin 64 GB (JetPack 7, CUDA 13), aimed at running on a Raspberry Pi Zero 2 W.
 
+## Models (Hugging Face, private for now)
+
+| Model | What it is |
+| --- | --- |
+| [PeeepCa/mishka-33m-base](https://huggingface.co/PeeepCa/mishka-33m-base) | 31.5M base, 2B curated tokens |
+| [PeeepCa/mishka-33m](https://huggingface.co/PeeepCa/mishka-33m) | 33M chat (UltraChat + OpenHermes + TinyStories) |
+| [PeeepCa/mishka-135m-base](https://huggingface.co/PeeepCa/mishka-135m-base) | 134.5M base, same data (training) |
+| [PeeepCa/mishka-135m](https://huggingface.co/PeeepCa/mishka-135m) | 135M chat (queued) |
+| [PeeepCa/mishka-135m-grounded](https://huggingface.co/PeeepCa/mishka-135m-grounded) | 135M chat + round 2 SFT: answer-from-context, short Python (queued) |
+| [PeeepCa/mishka-135m-v2](https://huggingface.co/PeeepCa/mishka-135m-v2) | grounded + DPO on UltraFeedback (queued) |
+
+Each repo has the HF weights plus F16 and Q8_0 GGUF files. Weights are not kept in this git repo; `scripts/publish.sh` uploads them.
+
 ## Pipeline
 
 ```bash

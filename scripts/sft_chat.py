@@ -2,13 +2,24 @@
 
 --mix chat:     round 1 on the base model: UltraChat + OpenHermes-2.5 + TinyStories.
 --mix grounded: round 2 on the chat model: answer-from-context (SQuAD v2, RAG-12k, Dolly) + short Python, with ~20% chat replay.
+--mix v3:       round 2 redo: multi-passage contexts with ~10% unanswerable, word problems answered as Python
+                (run by rag/calc.py), short Python tasks, ~25% chat replay.
 """
 import argparse
+import ast
+import re
+import random
+import sys
+from itertools import islice
+from pathlib import Path
 
 import torch
-from datasets import concatenate_datasets, load_dataset
+from datasets import Dataset, concatenate_datasets, load_dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import SFTConfig, SFTTrainer
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "rag"))
+import calc  # noqa: E402
 
 # ChatML with {% generation %} markers so TRL can mask everything but assistant turns.
 CHATML = (
@@ -95,9 +106,96 @@ def python_instructions(seed):
     )
 
 
+def squad_multi(n, unanswerable_share, seed):
+    """Gold paragraph plus a distractor paragraph in random order, like real search results."""
+    ds = load_dataset("rajpurkar/squad_v2", split="train").shuffle(seed=seed)
+    answerable = ds.filter(lambda r: len(r["answers"]["text"]) > 0)
+    unanswerable = ds.filter(lambda r: len(r["answers"]["text"]) == 0)
+    n_un = int(n * unanswerable_share)
+    rows = list(answerable.select(range(n - n_un))) + list(unanswerable.select(range(n_un)))
+    contexts = list({r["context"] for r in islice(ds, 50_000)})
+    rng = random.Random(seed)
+    out = []
+    for r in rows:
+        passages = [r["context"], rng.choice(contexts)]
+        rng.shuffle(passages)
+        answer = r["answers"]["text"][0] if r["answers"]["text"] else "The context does not say."
+        out.append({"messages": [{"role": "user", "content": context_prompt("\n\n".join(passages), r["question"])},
+                                 {"role": "assistant", "content": answer}]})
+    return Dataset.from_list(out)
+
+
+def tinygsm_code(n, seed):
+    """TinyGSM solutions rewritten as plain statements that set `result`, which rag/calc.py runs."""
+    out = []
+    # One of the 17 shards (~700k problems) is plenty and avoids streaming the whole 12M set over Wi-Fi.
+    ds = load_dataset("TinyGSM/TinyGSM", data_files="data/train-00000-of-00017.parquet", split="train").shuffle(seed=seed)
+    for r in ds:
+        try:
+            fn = ast.parse(r["code"]).body[0]
+            body = [b for b in fn.body if not (isinstance(b, ast.Expr) and isinstance(b.value, ast.Constant))]
+            if not isinstance(body[-1], ast.Return):
+                continue
+            ret = body.pop()
+            if not (isinstance(ret.value, ast.Name) and ret.value.id == "result"):
+                body.append(ast.Assign(targets=[ast.Name("result", ast.Store())], value=ret.value, lineno=0))
+            code = ast.unparse(ast.Module(body=body, type_ignores=[]))
+            calc.check(code)
+        except Exception:
+            continue
+        out.append({"messages": [{"role": "user", "content": r["question"].strip()},
+                                 {"role": "assistant", "content": f"```python\n{code}\n```"}]})
+        if len(out) >= n:
+            break
+    return Dataset.from_list(out)
+
+
+ANNOT = re.compile(r"<<([^=>]+)=([^>]+)>>")
+
+
+def gsm8k_program(answer, with_plan):
+    """GSM8K train solution -> Python steps. Results of earlier steps are referenced by variable, so the model never
+    has to compute a number itself. with_plan keeps each solution sentence as a comment above its step."""
+    lines, names = [], {}
+    for sent in answer.split("####")[0].strip().split("\n"):
+        if with_plan:
+            # Keep the sentence and its expression but drop computed values ("= <<12*2=24>>24"),
+            # naming numbers from earlier steps by their variable.
+            plan = re.sub(r"\s*=\s*\$?<<[^>]*>>\$?[\d.,]*\d", "", sent)
+            plan = re.sub(r"\d+(?:\.\d+)?", lambda m: names.get(m.group(0), m.group(0)), plan).strip()
+            if plan and ANNOT.search(sent):
+                lines.append(f"# {plan}")
+        for expr, val in ANNOT.findall(sent):
+            expr = expr.replace("x", "*").replace("×", "*")
+            # Replace numbers produced by earlier steps with their variable names.
+            expr = re.sub(r"\d+(?:\.\d+)?", lambda m: names.get(m.group(0), m.group(0)), expr)
+            var = f"step{len(names) + 1}"
+            names[val.strip()] = var
+            lines.append(f"{var} = {expr}")
+    if not names:
+        return None
+    lines.append(f"result = step{len(names)}")
+    return "\n".join(lines)
+
+
+def gsm8k_code(with_plan, seed):
+    out = []
+    for r in load_dataset("openai/gsm8k", "main", split="train").shuffle(seed=seed):
+        code = gsm8k_program(r["answer"], with_plan)
+        try:
+            gold = float(r["answer"].split("####")[-1].strip().replace(",", ""))
+            if code is None or abs(float(calc.run(code)) - gold) > 1e-4:
+                continue
+        except Exception:
+            continue
+        out.append({"messages": [{"role": "user", "content": r["question"].strip()},
+                                 {"role": "assistant", "content": f"```python\n{code}\n```"}]})
+    return Dataset.from_list(out)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mix", choices=["chat", "grounded"], default="chat")
+    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "gsm8k_code", "gsm8k_plan"], default="chat")
     ap.add_argument("--model", default="runs/mishka-33m-base/final")
     ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
@@ -122,6 +220,12 @@ def main():
 
     if args.mix == "chat":
         parts = [ultrachat(args.ultrachat, args.seed), openhermes(args.openhermes, args.seed), tinystories(args.tinystories, args.seed)]
+    elif args.mix == "v3":
+        parts = [squad_multi(30_000, 0.1, args.seed), rag12k(args.seed), dolly(args.seed), tinygsm_code(40_000, args.seed),
+                 python_instructions(args.seed), ultrachat(20_000, args.seed + 1), openhermes(20_000, args.seed + 1)]
+    elif args.mix in ("gsm8k_code", "gsm8k_plan"):
+        # A/B on the same problems: code only vs. a short plan comment before each step.
+        parts = [gsm8k_code(args.mix == "gsm8k_plan", args.seed), ultrachat(1_000, args.seed + 2)]
     else:
         # Different seed than round 1 so the replay is mostly unseen conversations.
         parts = [squad(30_000, args.seed), rag12k(args.seed), dolly(args.seed), python_instructions(args.seed),

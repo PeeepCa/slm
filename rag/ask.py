@@ -10,6 +10,8 @@ import sqlite3
 import time
 import urllib.request
 
+import calc
+
 STOPWORDS = set("""a an the is are was were be been being of in on at to for from by with about as into and or not no
 what which who whom whose when where why how do does did can could would should will shall may might must
 i you he she it we they me him her us them my your his its our their this that these those there here
@@ -46,7 +48,7 @@ def main():
     ap.add_argument("-k", type=int, default=2, help="chunks to put in the context")
     ap.add_argument("--max-tokens", type=int, default=128)
     ap.add_argument("--temperature", type=float, default=0.3)
-    ap.add_argument("--no-rag", action="store_true", help="ask without context, for comparison")
+    ap.add_argument("--no-rag", action="store_true", help="ask without context, e.g. for math questions")
     ap.add_argument("--show-context", action="store_true")
     args = ap.parse_args()
 
@@ -60,7 +62,14 @@ def main():
         if args.show_context:
             print(f"--- context ({time.time() - t0:.2f}s search)\n{context}\n---")
     t1 = time.time()
-    print(ask_llm(args.server, prompt, args.max_tokens, args.temperature))
+    reply = ask_llm(args.server, prompt, args.max_tokens, args.temperature)
+    print(reply)
+    code = calc.extract(reply)
+    if code:  # math questions come back as a small program; run it instead of trusting mental arithmetic
+        try:
+            print(f"Answer: {calc.fmt(calc.run(code))}")
+        except Exception as e:
+            print(f"(could not run the calculation: {e})")
     print(f"[{time.time() - t1:.1f}s generation]")
 
 

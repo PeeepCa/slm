@@ -22,8 +22,11 @@ def search(db, question, k):
         return []
     query = " OR ".join(f'"{w}"' for w in words)
     # Title matches count 5x: "capital of France" should prefer the France article.
-    sql = "SELECT title, text FROM chunks WHERE chunks MATCH ? ORDER BY bm25(chunks, 5.0, 1.0) LIMIT ?"
-    return db.execute(sql, (query, k)).fetchall()
+    sql = "SELECT title, text, n, bm25(chunks, 5.0, 1.0) FROM chunks WHERE chunks MATCH ? ORDER BY bm25(chunks, 5.0, 1.0) LIMIT 30"
+    rows = db.execute(sql, (query,)).fetchall()
+    # bm25 is negative (lower is better); an article's lead paragraph usually holds the key facts, so boost it.
+    rows.sort(key=lambda r: r[3] * (1.5 if r[2] == 0 else 1.0))
+    return [(title, text) for title, text, _, _ in rows[:k]]
 
 
 def ask_llm(server, prompt, max_tokens, temperature):

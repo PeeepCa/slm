@@ -5,6 +5,7 @@
 --mix math:     round 2 on the chat model, math only: word problems as Python (TinyGSM + GSM8K), ~45% chat replay.
 --mix v3:       round 2 redo: multi-passage contexts with ~10% unanswerable, word problems answered as Python
                 (run by rag/calc.py), short Python tasks, ~25% chat replay.
+--mix selftrain: expert iteration: verified programs from scripts/sample_verify.py (--data), ~50% chat replay.
 """
 import argparse
 import ast
@@ -196,7 +197,7 @@ def gsm8k_code(with_plan, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "math", "gsm8k_code", "gsm8k_plan"], default="chat")
+    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "math", "gsm8k_code", "gsm8k_plan", "selftrain"], default="chat")
     ap.add_argument("--model", default="runs/mishka-33m-base/final")
     ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
@@ -206,6 +207,7 @@ def main():
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--batch-size", type=int, default=16)
     ap.add_argument("--grad-accum", type=int, default=4)
+    ap.add_argument("--data", default=None, help="--mix selftrain: jsonl from scripts/sample_verify.py")
     ap.add_argument("--max-length", type=int, default=2048)
     ap.add_argument("--max-steps", type=int, default=-1, help="override epochs, e.g. for a smoke test")
     ap.add_argument("--seed", type=int, default=42)
@@ -231,12 +233,16 @@ def main():
     elif args.mix in ("gsm8k_code", "gsm8k_plan"):
         # A/B on the same problems: code only vs. a short plan comment before each step.
         parts = [gsm8k_code(args.mix == "gsm8k_plan", args.seed), ultrachat(1_000, args.seed + 2)]
+    elif args.mix == "selftrain":
+        verified = Dataset.from_json(args.data)
+        n = max(1, len(verified) // 2)
+        parts = [verified, ultrachat(n, args.seed + 3), openhermes(n, args.seed + 3)]
     else:
         # Different seed than round 1 so the replay is mostly unseen conversations.
         parts = [squad(30_000, args.seed), rag12k(args.seed), dolly(args.seed), python_instructions(args.seed),
                  ultrachat(10_000, args.seed + 1), openhermes(10_000, args.seed + 1)]
     data = concatenate_datasets(parts).shuffle(seed=args.seed)
-    data = data.train_test_split(test_size=1000, seed=args.seed)
+    data = data.train_test_split(test_size=min(1000, len(data) // 10), seed=args.seed)
 
     cfg = SFTConfig(
         output_dir=args.out,

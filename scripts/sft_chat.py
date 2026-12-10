@@ -2,6 +2,7 @@
 
 --mix chat:     round 1 on the base model: UltraChat + OpenHermes-2.5 + TinyStories.
 --mix grounded: round 2 on the chat model: answer-from-context (SQuAD v2, RAG-12k, Dolly) + short Python, with ~20% chat replay.
+--mix math:     round 2 on the chat model, math only: word problems as Python (TinyGSM + GSM8K), ~45% chat replay.
 --mix v3:       round 2 redo: multi-passage contexts with ~10% unanswerable, word problems answered as Python
                 (run by rag/calc.py), short Python tasks, ~25% chat replay.
 """
@@ -195,7 +196,7 @@ def gsm8k_code(with_plan, seed):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "gsm8k_code", "gsm8k_plan"], default="chat")
+    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "math", "gsm8k_code", "gsm8k_plan"], default="chat")
     ap.add_argument("--model", default="runs/mishka-33m-base/final")
     ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
@@ -223,6 +224,10 @@ def main():
     elif args.mix == "v3":
         parts = [squad_multi(30_000, 0.1, args.seed), rag12k(args.seed), dolly(args.seed), tinygsm_code(40_000, args.seed),
                  python_instructions(args.seed), ultrachat(20_000, args.seed + 1), openhermes(20_000, args.seed + 1)]
+    elif args.mix == "math":
+        # No grounding data: plain mishka-135m already uses RAG context best (eval/results.md).
+        parts = [tinygsm_code(40_000, args.seed), gsm8k_code(False, args.seed),
+                 ultrachat(20_000, args.seed + 1), openhermes(20_000, args.seed + 1)]
     elif args.mix in ("gsm8k_code", "gsm8k_plan"):
         # A/B on the same problems: code only vs. a short plan comment before each step.
         parts = [gsm8k_code(args.mix == "gsm8k_plan", args.seed), ultrachat(1_000, args.seed + 2)]

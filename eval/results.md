@@ -8,8 +8,8 @@ Greedy decoding, repetition penalty 1.1. RAG = top-2 chunks from Simple English 
 | --- | --- | --- |
 | mishka-33m | 2 | 4 |
 | mishka-135m | 3 | 7 |
-| mishka-135m-grounded | 3 | 3 |
 | mishka-135m-v2 | 3 | 3 |
+| mishka-135m-v3 | 3 | 3 |
 
 ## mishka-33m
 
@@ -59,30 +59,6 @@ Greedy decoding, repetition penalty 1.1. RAG = top-2 chunks from Simple English 
 | Story | Write a very short story about a cat. | Once upon a time, there was a little girl named Lily who loved to play outside in the park. One day, she saw a big, scary cat with a long tail and a loud roar. She ran over to see what was happening and asked her mom if they could help. Her mom said yes, but Lily didn't want to share her home with a … |
 | Grounding | Context: The domestic cat is a small carnivorous mammal. Cats are often kept as pets and a … | The Eiffel Tower was built in 1876 by the French architect, Pierre-Auguste Renoir. The tower was designed to be a symbol of Paris and was completed in 1903. |
 
-## mishka-135m-grounded
-
-| Question | Closed-book | With RAG |
-| --- | --- | --- |
-| What is the capital of France? | ❌ The capital of France is Saint-Germain-des-Prussian. | ✅ The capital of France is Paris. |
-| Who wrote Romeo and Juliet? | ❌ Romeo and Juliet are two of the most famous and beloved characters in literature. They were both born on December 14th, 1503, in Stratford, England. Their fathe … | ❌ Galina Ulanova |
-| In what year did World War II end? | ❌ World War II ended in 1935 when the United States entered World War I. | ✅ 1945 |
-| What is the largest planet in the Solar System? | ✅ The largest planet in the Solar System is Jupiter. | ❌ The context does not say. |
-| What gas do plants take in for photosynthesis? | ✅ Plants take in carbon dioxide from the air and store it in their cells. They also use sunlight to make sugars, which are used as energy sources for the plant. | ❌ The context does not say. |
-| Who painted the Mona Lisa? | ❌ The Mona Lisa is a painting by Pablo Picasso. It was painted in 1876 and is considered one of the most famous paintings ever made. The painting depicts the life … | ❌ The Mona Lisa is the best known painting in the world. |
-| What is the boiling point of water in Celsius? | ❌ The boiling point of water in Celsius is 0 degrees Celsius. | ✅ The boiling point of water in Celsius is 100° Celsius or 212° Fahrenheit. |
-| What is the capital of Japan? | ✅ The capital of Japan is Tokyo. | ❌ The context does not say. |
-
-| Type | Prompt | Answer |
-| --- | --- | --- |
-| Reasoning | Sara has 12 apples. She gives 5 to Tom and buys 3 more. How many apples does she have? | Tom has 12 apples, so he gives away 5 apples. Tom then gives away 3 apples, so he now has 12 + 3 = 14 apples. Therefore, Sara has 14 apples. #### 14 The answer is: 14 |
-| Reasoning | A train travels 60 km in one hour. How far does it travel in 3 hours? | To find out how far the train travels in 3 hours, we can use the formula: Distance = Speed * Time. Let's break down this problem step by step: 1. We know that the train travels 60 km in one hour. 2. To find out how far it travels in 3 hours, we need to multiply the speed (60 km/hour) by the time (3  … |
-| Code | Write a Python function that reverses a string. | def reverse_string(s): return s[::-1] print(reverse_string("Hello World!"); |
-| Code | Write a Python function is_even(n) that returns True if n is even. | def is_even(n): return (n % 2 == 0) == 0 |
-| Instruction | List three fruits. | 1. Apples 2. Bananas 3. Oranges 4. Oranges 5. Apples 6. Apples 7. Oranges 8. Oranges 9. Oranges 10. Oranges |
-| Instruction | Summarize in one sentence: The Moon is Earth's only natural satellite. It orbits Earth abo … | The Moon is Earth's only natural satellite. It orbits Earth about every 27 days and its gravity causes the ocean tides. |
-| Story | Write a very short story about a cat. | Once upon a time, there was a cat named Max. Max loved to play with his friends in the park. One day, Max saw a big dog running around and he wanted to join him. He ran as fast as he could and started to run. Max's friend, a little girl named Lily, came over to play with him. She said, "Max, can you … |
-| Grounding | Context: The domestic cat is a small carnivorous mammal. Cats are often kept as pets and a … | 1800 |
-
 ## mishka-135m-v2
 
 | Question | Closed-book | With RAG |
@@ -106,3 +82,27 @@ Greedy decoding, repetition penalty 1.1. RAG = top-2 chunks from Simple English 
 | Instruction | Summarize in one sentence: The Moon is Earth's only natural satellite. It orbits Earth abo … | The Moon is Earth's only natural satellite. It orbits Earth about every 27 days and its gravity causes the ocean tides. |
 | Story | Write a very short story about a cat. | Once upon a time, there was a cat named Max. Max loved to play with his friends in the park. One day, Max saw a big dog running around and he wanted to join him. He ran as fast as he could and started to run. Max's friend, a little girl named Lily, came over to play with him. She said, "Max, can you … |
 | Grounding | Context: The domestic cat is a small carnivorous mammal. Cats are often kept as pets and a … | 1800 |
+
+## mishka-135m-v3
+
+| Question | Closed-book | With RAG |
+| --- | --- | --- |
+| What is the capital of France? | ❌ The capital of France is Saint-Germain-des-Prussian. | ✅ The capital of France is Paris |
+| Who wrote Romeo and Juliet? | ❌ Romeo and Juliet are two of the most famous and beloved characters in literature. They were both born on December 10th, 1492, in Stratford, England. Their fathe … | ❌ Galina Ulanova |
+| In what year did World War II end? | ❌ World War II ended in 1939 | ✅ 1945 |
+| What is the largest planet in the Solar System? | ✅ The largest planet in the Solar System is Jupiter. | ❌ The context does not say. |
+| What gas do plants take in for photosynthesis? | ✅ Plants take in carbon dioxide from the air and store it in their cells. They also use water to make sugars, which are used as energy sources for the plant. | ❌ carbohydrates |
+| Who painted the Mona Lisa? | ❌ The Mona Lisa is a painting by Pablo Picasso. It was painted in 1869 and is considered one of the most famous paintings in history. The painting depicts the lif … | ❌ The Mona Lisa is the best known painting in the world. |
+| What is the boiling point of water in Celsius? | ❌ The boiling point of water in Celsius is 0 degrees Celsius. | ✅ 100 |
+| What is the capital of Japan? | ✅ The capital of Japan is Tokyo. | ❌ The context does not say. |
+
+| Type | Prompt | Answer |
+| --- | --- | --- |
+| Reasoning | Sara has 12 apples. She gives 5 to Tom and buys 3 more. How many apples does she have? | ```python apples_given = 12 - 5 + 3 result = apples_given ``` |
+| Reasoning | A train travels 60 km in one hour. How far does it travel in 3 hours? | ```python distance = 60 * 1200 result = distance ``` |
+| Code | Write a Python function that reverses a string. | def reverse_string(s): return s[::-1] print(reverse_string("Hello, World!")) |
+| Code | Write a Python function is_even(n) that returns True if n is even. | def is_even(n): if n == 0: return False else: return True |
+| Instruction | List three fruits. | 1. Apples 2. Bananas 3. Oranges 4. Grapes 5. Chips 6. Pineapple |
+| Instruction | Summarize in one sentence: The Moon is Earth's only natural satellite. It orbits Earth abo … | The Moon is Earth's only natural satellite, and it orbits Earth about every 27 days. |
+| Story | Write a very short story about a cat. | Once upon a time, there was a cat named Max. Max loved to play with his friends in the park. One day, Max's friend came over and saw him playing with his toys. Max wanted to play with his friends too, so he asked his mom if they could play together. His mom said yes! Max played with his friends for  … |
+| Grounding | Context: The domestic cat is a small carnivorous mammal. Cats are often kept as pets and a … | 1850s |

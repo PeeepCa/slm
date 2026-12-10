@@ -12,7 +12,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "rag"))
 from ask import search  # noqa: E402
 
-MODELS = ["mishka-33m", "mishka-135m", "mishka-135m-v2", "mishka-135m-v3"]
+MODELS = ["mishka-135m", "mishka-135m-v3", "mishka-135m-math"]
 
 FACTS = [  # (question, keywords that count as correct)
     ("What is the capital of France?", ["paris"]),

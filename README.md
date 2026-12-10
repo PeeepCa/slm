@@ -29,6 +29,15 @@ scripts/followup_135m.sh                                           # publish 135
 
 `scripts/train_lora.py` / `prepare_data.py` are a separate LoRA SFT of Qwen2.5-Coder for Python.
 
+## Self-improvement loop (expert iteration)
+
+```bash
+scripts/expert_iter.sh                                   # from runs/mishka-135m-math/final, up to 3 rounds; rerun resumes
+FIELD=data/field_log.jsonl ROUNDS=5 scripts/expert_iter.sh  # also learn from math questions logged on the Pi
+```
+
+Each round samples 8 programs per GSM8K *train* problem, keeps one that `rag/calc.py` verifies (`scripts/sample_verify.py`), fine-tunes the start model on them, and gates the Q8_0 GGUF through llama-server on GSM8K test + 100 RAG questions (`eval/gate_eval.py`, `eval/rag_questions.jsonl`). A round is kept only if GSM8K improves and RAG stays within 2 of the start; the best model is published as `mishka-135m-ei`. Results: `eval/results_ei.md`.
+
 ## Monitoring
 
 ```bash
@@ -46,3 +55,5 @@ python3 rag/ask.py "What is the capital of France?" --show-context   # stdlib on
 ```
 
 Full English Wikipedia: `--wiki 20231101.en` (much larger; plan for a 64 GB card).
+
+Math on the Pi: `python3 rag/ask.py "..." --no-rag --samples 4 --log field_log.jsonl` runs 4 programs, answers with the majority, and logs the question and results; copy the log to the Orin and pass it as `FIELD=` to the loop.

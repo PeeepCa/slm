@@ -9,10 +9,12 @@ Small language models
 | --- | --- |
 | [PeeepCa/mishka-33m-base](https://huggingface.co/PeeepCa/mishka-33m-base) | 31.5M base, 2B curated tokens |
 | [PeeepCa/mishka-33m](https://huggingface.co/PeeepCa/mishka-33m) | 33M chat (UltraChat + OpenHermes + TinyStories) |
-| [PeeepCa/mishka-135m-base](https://huggingface.co/PeeepCa/mishka-135m-base) | 134.5M base, same data (training) |
-| [PeeepCa/mishka-135m](https://huggingface.co/PeeepCa/mishka-135m) | 135M chat (queued) |
-| [PeeepCa/mishka-135m-grounded](https://huggingface.co/PeeepCa/mishka-135m-grounded) | 135M chat + round 2 SFT: answer-from-context, short Python (queued) |
-| [PeeepCa/mishka-135m-v2](https://huggingface.co/PeeepCa/mishka-135m-v2) | grounded + DPO on UltraFeedback (queued) |
+| [PeeepCa/mishka-135m-base](https://huggingface.co/PeeepCa/mishka-135m-base) | 134.5M base, same data |
+| [PeeepCa/mishka-135m](https://huggingface.co/PeeepCa/mishka-135m) | 135M chat |
+| [PeeepCa/mishka-135m-grounded](https://huggingface.co/PeeepCa/mishka-135m-grounded) | 135M chat + round 2 SFT: answer-from-context, short Python |
+| [PeeepCa/mishka-135m-v2](https://huggingface.co/PeeepCa/mishka-135m-v2) | grounded + DPO on UltraFeedback |
+| [PeeepCa/mishka-135m-v3](https://huggingface.co/PeeepCa/mishka-135m-v3) | multi-passage grounding + math as Python + DPO |
+| **[PeeepCa/mishka-135m-math](https://huggingface.co/PeeepCa/mishka-135m-math)** | **recommended for the Pi:** 135M chat + math as Python; RAG facts 7/8, GSM8K 10% (run code with `rag/calc.py`) |
 
 Each repo has the HF weights plus F16 and Q8_0 GGUF files. Weights are not kept in this git repo; `scripts/publish.sh` uploads them.
 

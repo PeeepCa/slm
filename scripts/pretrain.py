@@ -47,6 +47,7 @@ def main():
     ap.add_argument("--arch", default="HuggingFaceTB/SmolLM2-135M", help="config + tokenizer to copy; weights are NOT loaded")
     ap.add_argument("--size", choices=["33m", "135m"], default="33m", help="33m shrinks the copied config; 135m keeps it")
     ap.add_argument("--data", default="data/pretrain")
+    ap.add_argument("--init-from", default=None, help="continue pretraining from these weights instead of random init")
     ap.add_argument("--out", default=None)
     ap.add_argument("--tokens", type=float, default=2e9)
     ap.add_argument("--seq-len", type=int, default=2048)
@@ -65,7 +66,10 @@ def main():
     args.out = args.out or f"runs/mishka-{args.size}-base"
     config.max_position_embeddings = max(config.max_position_embeddings, args.seq_len)
     # fp32 master weights; bf16 autocast via TrainingArguments.
-    model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")
+    if args.init_from:
+        model = AutoModelForCausalLM.from_pretrained(args.init_from, dtype=torch.float32, attn_implementation="sdpa")
+    else:
+        model = AutoModelForCausalLM.from_config(config, attn_implementation="sdpa")
     print(f"params: {model.num_parameters() / 1e6:.1f}M")
 
     tokens_per_step = args.seq_len * args.batch_size * args.grad_accum

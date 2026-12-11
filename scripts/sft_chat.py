@@ -2,6 +2,8 @@
 
 --mix chat:     round 1 on the base model: UltraChat + OpenHermes-2.5 + TinyStories.
 --mix grounded: round 2 on the chat model: answer-from-context (SQuAD v2, RAG-12k, Dolly) + short Python, with ~20% chat replay.
+--mix chat2:    patch on mishka-135m-math: small talk, identity, short Python, cleaned UltraChat, refusals filtered,
+                math replay.
 --mix math:     round 2 on the chat model, math only: word problems as Python (TinyGSM + GSM8K), ~45% chat replay.
 --mix v3:       round 2 redo: multi-passage contexts with ~10% unanswerable, word problems answered as Python
                 (run by rag/calc.py), short Python tasks, ~25% chat replay.
@@ -195,9 +197,49 @@ def gsm8k_code(with_plan, seed):
     return Dataset.from_list(out)
 
 
+REFUSAL = re.compile(r"as an ai|i don't have personal|i do not have personal|i cannot provide|i'm sorry, but i", re.I)
+
+IDENTITY = "I'm Mishka, a small AI assistant that runs offline on a Raspberry Pi. I can chat, answer questions about facts I look up in Wikipedia, write short Python, and solve word problems with Python."
+GREETINGS = [("Hi!", "Hi! How can I help you today?"), ("Hello", "Hello! What can I do for you?"), ("Hey", "Hey! What's up?"),
+             ("Hi, how are you?", "I'm doing well, thanks for asking! How are you?"),
+             ("How are you doing today?", "Pretty good, thank you! What would you like to talk about?"),
+             ("Good morning!", "Good morning! I hope your day is off to a nice start. How can I help?"),
+             ("Good night", "Good night! Sleep well."), ("Thanks!", "You're welcome!"), ("Thank you so much", "Happy to help!"),
+             ("Bye", "Bye! Talk to you later."), ("What's up?", "Not much, just here and ready to help. What's on your mind?"),
+             ("I'm bored", "Want me to tell you a short story or a fun fact? Or we could solve a puzzle together."),
+             ("Tell me a joke", "Why did the computer go to the doctor? Because it had a virus!")]
+WHO = ["What's your name?", "Who are you?", "What are you?", "What can you do?", "Introduce yourself.", "Are you a robot?"]
+HELLO = [("Write me a hello world Python script.", 'print("Hello, world!")'),
+         ("Write a hello world program in Python", 'print("Hello, world!")'),
+         ("Print hello world in Python", 'print("Hello, world!")'),
+         ("Write a Python script that greets the user by name.", 'name = input("What is your name? ")\nprint(f"Hello, {name}!")'),
+         ("Write a Python function that adds two numbers.", "def add(a, b):\n    return a + b"),
+         ("Write a Python function that reverses a string.", "def reverse_string(s):\n    return s[::-1]"),
+         ("Write a Python function is_even(n).", "def is_even(n):\n    return n % 2 == 0"),
+         ("Write a Python loop that prints the numbers 1 to 5.", "for i in range(1, 6):\n    print(i)")]
+
+
+def small_talk(seed):
+    conv = load_dataset("HuggingFaceTB/everyday-conversations-llama3.1-2k", split="train_sft").select_columns(["messages"])
+    rows = [{"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": a}]} for q, a in GREETINGS] * 20
+    rows += [{"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": IDENTITY}]} for q in WHO] * 20
+    rows += [{"messages": [{"role": "user", "content": q}, {"role": "assistant", "content": f"```python\n{c}\n```"}]}
+             for q, c in HELLO] * 20
+    return concatenate_datasets([conv, conv, conv, Dataset.from_list(rows)])
+
+
+def no_refusals(ds):
+    return ds.filter(lambda r: not any(m["role"] == "assistant" and REFUSAL.search(m["content"]) for m in r["messages"]))
+
+
+def ultrachat200k(n, seed):
+    ds = load_dataset("HuggingFaceH4/ultrachat_200k", split="train_sft").shuffle(seed=seed).select_columns(["messages"])
+    return no_refusals(ds.select(range(n * 2))).select(range(n))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "math", "gsm8k_code", "gsm8k_plan", "selftrain"], default="chat")
+    ap.add_argument("--mix", choices=["chat", "grounded", "v3", "math", "chat2", "gsm8k_code", "gsm8k_plan", "selftrain"], default="chat")
     ap.add_argument("--model", default="runs/mishka-33m-base/final")
     ap.add_argument("--out", default="runs/mishka-33m")
     ap.add_argument("--ultrachat", type=int, default=200_000)
@@ -226,6 +268,9 @@ def main():
     elif args.mix == "v3":
         parts = [squad_multi(30_000, 0.1, args.seed), rag12k(args.seed), dolly(args.seed), tinygsm_code(40_000, args.seed),
                  python_instructions(args.seed), ultrachat(20_000, args.seed + 1), openhermes(20_000, args.seed + 1)]
+    elif args.mix == "chat2":
+        parts = [small_talk(args.seed), ultrachat200k(30_000, args.seed), no_refusals(openhermes(20_000, args.seed + 4)),
+                 python_instructions(args.seed), tinygsm_code(15_000, args.seed + 1), gsm8k_code(False, args.seed)]
     elif args.mix == "math":
         # No grounding data: plain mishka-135m already uses RAG context best (eval/results.md).
         parts = [tinygsm_code(40_000, args.seed), gsm8k_code(False, args.seed),

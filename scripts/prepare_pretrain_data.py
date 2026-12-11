@@ -28,8 +28,8 @@ def stream(name, cfg=None):
         yield from load_dataset(name, name=cfg, split="train", streaming=True)
 
 
-def fineweb_edu(min_score):
-    for r in stream("HuggingFaceFW/fineweb-edu", "sample-10BT"):
+def fineweb_edu(min_score, config="sample-10BT"):
+    for r in stream("HuggingFaceFW/fineweb-edu", config):
         if r["int_score"] >= min_score:
             yield r["text"]
 
@@ -51,9 +51,15 @@ def tinygsm():
         yield f"Question: {r['question'].strip()}\n\nSolution in Python:\n{r['code'].strip()}"
 
 
-def mixed(rng, min_score):
-    """Weights are token shares: always draw from the source furthest below its target (docs differ ~10x in length)."""
-    its = {"fineweb_edu_4plus": fineweb_edu(min_score), "cosmopedia": cosmopedia(rng), "finemath_4plus": finemath(), "tinygsm": tinygsm()}
+def mixed(rng, min_score, fineweb_config="sample-10BT", skip=None):
+    """Weights are token shares: always draw from the source furthest below its target (docs differ ~10x in length).
+
+    skip: {source: docs} already used by an earlier run (its stats.json), so a continuation sees new documents.
+    """
+    its = {"fineweb_edu_4plus": fineweb_edu(min_score, fineweb_config), "cosmopedia": cosmopedia(rng), "finemath_4plus": finemath(), "tinygsm": tinygsm()}
+    for src, n in (skip or {}).items():
+        for _ in range(n):
+            next(its[src])
     chars = Counter({k: 1 for k in SOURCES})
     while True:
         total = sum(chars.values())
@@ -72,6 +78,8 @@ def main():
     ap.add_argument("--min-edu-score", type=int, default=4)
     ap.add_argument("--batch", type=int, default=1000)
     ap.add_argument("--samples-per-source", type=int, default=50)
+    ap.add_argument("--fineweb-config", default="sample-10BT", help="sample-100BT for continuations: 10BT has only ~1.4B tokens at score 4+")
+    ap.add_argument("--skip-from", default=None, help="stats.json of an earlier run: skip the docs it used (not FineWeb if the config changed)")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 
@@ -92,7 +100,10 @@ def main():
                    "token_share": {k: round(v / max(1, sum(src_tokens.values())), 4) for k, v in src_tokens.items()}},
                   open(f"{args.out}/stats.json", "w"), indent=2)
 
-    for src, text in mixed(rng, args.min_edu_score):
+    skip = json.load(open(args.skip_from))["docs"] if args.skip_from else None
+    if skip and args.fineweb_config != "sample-10BT":
+        skip.pop("fineweb_edu_4plus", None)
+    for src, text in mixed(rng, args.min_edu_score, args.fineweb_config, skip):
         h = hashlib.blake2b(" ".join(text.split()).lower().encode(), digest_size=8).digest()
         if h in seen:
             dupes += 1

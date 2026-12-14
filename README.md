@@ -14,7 +14,9 @@ Small language models
 | [PeeepCa/mishka-135m-grounded](https://huggingface.co/PeeepCa/mishka-135m-grounded) | 135M chat + round 2 SFT: answer-from-context, short Python |
 | [PeeepCa/mishka-135m-v2](https://huggingface.co/PeeepCa/mishka-135m-v2) | grounded + DPO on UltraFeedback |
 | [PeeepCa/mishka-135m-v3](https://huggingface.co/PeeepCa/mishka-135m-v3) | multi-passage grounding + math as Python + DPO |
-| **[PeeepCa/mishka-135m-math](https://huggingface.co/PeeepCa/mishka-135m-math)** | **recommended for the Pi:** 135M chat + math as Python; RAG facts 7/8, GSM8K 10% (run code with `rag/calc.py`) |
+| [PeeepCa/mishka-135m-chat2](https://huggingface.co/PeeepCa/mishka-135m-chat2) | small-talk patch, too weak; not recommended |
+| **[PeeepCa/mishka-135m-chat3](https://huggingface.co/PeeepCa/mishka-135m-chat3)** | **recommended for the Pi:** mishka-135m-math + stronger small-talk patch; no "as an AI" replies, RAG facts 7/8, GSM8K 8.5% |
+| **[PeeepCa/mishka-135m-math](https://huggingface.co/PeeepCa/mishka-135m-math)** | 135M chat + math as Python; RAG facts 7/8, GSM8K 10% (run code with `rag/calc.py`) |
 
 Each repo has the HF weights plus F16 and Q8_0 GGUF files. Weights are not kept in this git repo; `scripts/publish.sh` uploads them.
 

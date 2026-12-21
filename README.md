@@ -15,8 +15,11 @@ Small language models
 | [PeeepCa/mishka-135m-v2](https://huggingface.co/PeeepCa/mishka-135m-v2) | grounded + DPO on UltraFeedback |
 | [PeeepCa/mishka-135m-v3](https://huggingface.co/PeeepCa/mishka-135m-v3) | multi-passage grounding + math as Python + DPO |
 | [PeeepCa/mishka-135m-chat2](https://huggingface.co/PeeepCa/mishka-135m-chat2) | small-talk patch, too weak; not recommended |
-| **[PeeepCa/mishka-135m-chat3](https://huggingface.co/PeeepCa/mishka-135m-chat3)** | **recommended for the Pi:** mishka-135m-math + stronger small-talk patch; no "as an AI" replies, RAG facts 7/8, GSM8K 8.5% |
-| **[PeeepCa/mishka-135m-math](https://huggingface.co/PeeepCa/mishka-135m-math)** | 135M chat + math as Python; RAG facts 7/8, GSM8K 10% (run code with `rag/calc.py`) |
+| [PeeepCa/mishka-135m-chat3](https://huggingface.co/PeeepCa/mishka-135m-chat3) | mishka-135m-math + stronger small-talk patch; no "as an AI" replies, RAG facts 7/8, GSM8K 8.5% |
+| [PeeepCa/mishka-135m-base-6b](https://huggingface.co/PeeepCa/mishka-135m-base-6b) | 135M base continued to 6B curated tokens (val loss 2.04) |
+| [PeeepCa/mishka-135m-6b](https://huggingface.co/PeeepCa/mishka-135m-6b) | clean chat SFT from the 6B base |
+| **[PeeepCa/mishka-135m-6b-math](https://huggingface.co/PeeepCa/mishka-135m-6b-math)** | **recommended for the Pi:** 6B chat + math as Python + small talk; Q8_0: GSM8K 19/200, RAG 51/100 (eval/results_6b.md) |
+| [PeeepCa/mishka-135m-math](https://huggingface.co/PeeepCa/mishka-135m-math)** | 135M chat + math as Python; RAG facts 7/8, GSM8K 10% (run code with `rag/calc.py`) |
 
 Each repo has the HF weights plus F16 and Q8_0 GGUF files. Weights are not kept in this git repo; `scripts/publish.sh` uploads them.
 

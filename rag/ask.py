@@ -25,10 +25,13 @@ def search(db, question, k):
         return []
     query = " OR ".join(f'"{w}"' for w in words)
     # Title matches count 5x: "capital of France" should prefer the France article.
-    sql = "SELECT title, text, n, bm25(chunks, 5.0, 1.0) FROM chunks WHERE chunks MATCH ? ORDER BY bm25(chunks, 5.0, 1.0) LIMIT 30"
+    sql = "SELECT title, text, n, bm25(chunks, 5.0, 1.0) FROM chunks WHERE chunks MATCH ? ORDER BY bm25(chunks, 5.0, 1.0) LIMIT 200"
     rows = db.execute(sql, (query,)).fetchall()
     # bm25 is negative (lower is better); an article's lead paragraph usually holds the key facts, so boost it.
-    rows.sort(key=lambda r: r[3] * (1.5 if r[2] == 0 else 1.0))
+    # An article whose whole title appears in the question ("Romeo and Juliet") is usually the right one, so boost it more.
+    asked = " " + " ".join(re.findall(r"[a-z0-9]+", question.lower())) + " "
+    rows.sort(key=lambda r: r[3] * (1.5 if r[2] == 0 else 1.0)
+              * (2.0 if " " + " ".join(re.findall(r"[a-z0-9]+", r[0].lower())) + " " in asked else 1.0))
     return [(title, text) for title, text, _, _ in rows[:k]]
 
 

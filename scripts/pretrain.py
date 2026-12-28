@@ -11,22 +11,27 @@ from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer, Traine
 
 
 class TokenStream(IterableDataset):
-    """Reads train.bin front to back in seq_len chunks, waiting for the data prep job if it is still writing."""
+    """Reads each train.bin front to back in seq_len chunks, one file after another.
+    Only the last file may still be growing (data prep running): the stream waits for it."""
 
-    def __init__(self, path, seq_len):
-        self.path, self.seq_len = path, seq_len
+    def __init__(self, paths, seq_len):
+        self.paths, self.seq_len = paths, seq_len
 
     def __iter__(self):
-        pos, chunk = 0, self.seq_len * 2  # uint16
-        with open(self.path, "rb") as f:
-            while True:
-                if os.path.getsize(self.path) - pos < chunk:
-                    time.sleep(5)
-                    continue
-                f.seek(pos)
-                ids = torch.from_numpy(np.frombuffer(f.read(chunk), dtype=np.uint16).astype(np.int64))
-                pos += chunk
-                yield {"input_ids": ids, "labels": ids}
+        chunk = self.seq_len * 2  # uint16
+        for i, path in enumerate(self.paths):
+            last, pos = i == len(self.paths) - 1, 0
+            with open(path, "rb") as f:
+                while True:
+                    if os.path.getsize(path) - pos < chunk:
+                        if not last:
+                            break
+                        time.sleep(5)
+                        continue
+                    f.seek(pos)
+                    ids = torch.from_numpy(np.frombuffer(f.read(chunk), dtype=np.uint16).astype(np.int64))
+                    pos += chunk
+                    yield {"input_ids": ids, "labels": ids}
 
 
 class TokenChunks(Dataset):
@@ -44,9 +49,11 @@ class TokenChunks(Dataset):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arch", default="HuggingFaceTB/SmolLM2-135M", help="config + tokenizer to copy; weights are NOT loaded")
-    ap.add_argument("--size", choices=["33m", "135m"], default="33m", help="33m shrinks the copied config; 135m keeps it")
-    ap.add_argument("--data", default="data/pretrain")
+    ap.add_argument("--arch", default=None, help="config + tokenizer to copy (weights are NOT loaded); default from --size")
+    ap.add_argument("--size", choices=["33m", "135m", "360m"], default="33m",
+                    help="33m shrinks the SmolLM2-135M config; 135m/360m copy SmolLM2-135M/360M")
+    ap.add_argument("--data", nargs="+", default=["data/pretrain"],
+                    help="token dirs, read in order; eval uses the last dir's val.bin")
     ap.add_argument("--init-from", default=None, help="continue pretraining from these weights instead of random init")
     ap.add_argument("--out", default=None)
     ap.add_argument("--tokens", type=float, default=2e9)
@@ -55,7 +62,11 @@ def main():
     ap.add_argument("--grad-accum", type=int, default=8)
     ap.add_argument("--lr", type=float, default=3e-3)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--compile", action="store_true", help="torch.compile the model (faster steps after warm-up)")
+    ap.add_argument("--liger", action="store_true", help="Liger kernels: fused RMSNorm/RoPE/SwiGLU and a fused linear+cross-entropy that never materializes the full logits")
+    ap.add_argument("--save-steps", type=int, default=250)
     args = ap.parse_args()
+    args.arch = args.arch or ("HuggingFaceTB/SmolLM2-360M" if args.size == "360m" else "HuggingFaceTB/SmolLM2-135M")
 
     tok = AutoTokenizer.from_pretrained(args.arch)
     config = AutoConfig.from_pretrained(args.arch)
@@ -87,25 +98,28 @@ def main():
         lr_scheduler_kwargs={"num_decay_steps": max(1, max_steps // 10)},
         warmup_steps=min(500, max_steps // 20),
         weight_decay=0.01,
+        optim="adamw_torch_fused",
+        torch_compile=args.compile,
+        use_liger_kernel=args.liger,
         adam_beta2=0.95,
         max_grad_norm=1.0,
         bf16=True,
         logging_steps=10,
         eval_strategy="steps",
-        eval_steps=250,
-        save_steps=250,
+        eval_steps=args.save_steps,
+        save_steps=args.save_steps,
         save_total_limit=3,
         report_to="tensorboard",
         dataloader_num_workers=0,
         seed=args.seed,
     )
-    while os.path.getsize(f"{args.data}/train.bin") == 0:  # val.bin is complete once train.bin starts
+    while os.path.getsize(f"{args.data[-1]}/train.bin") == 0:  # val.bin is complete once train.bin starts
         time.sleep(10)
     trainer = Trainer(
         model=model,
         args=targs,
-        train_dataset=TokenStream(f"{args.data}/train.bin", args.seq_len),
-        eval_dataset=TokenChunks(f"{args.data}/val.bin", args.seq_len, 256),
+        train_dataset=TokenStream([f"{d}/train.bin" for d in args.data], args.seq_len),
+        eval_dataset=TokenChunks(f"{args.data[-1]}/val.bin", args.seq_len, 256),
     )
     resume = any(p.name.startswith("checkpoint-") for p in Path(args.out).glob("*"))
     trainer.train(resume_from_checkpoint=resume or None)
